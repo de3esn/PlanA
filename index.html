@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PlanA</title>
+<meta name="description" content="PlanA, your personal life planner">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PlanA">
+<meta name="theme-color" content="#2747D6">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>.app{padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+</head>
+<body>
+<style>/* PlanA look. Layout: one phone-width column, content scrolls, four tabs pinned at the bottom.
+   Colours come from the tokens below. app.js replaces them when a different theme is chosen. */
+:root {
+  --bg: #FAFAF8; --tile: #FFFFFF; --ink: #16171A; --mute: #5F6368; --line: #DADAD6;
+  --accent: #2747D6; --accent2: #B4561C; --done: #E7EAF8; --onAccent: #FFFFFF;
+  --serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111216; --tile: #1B1D23; --ink: #F2F3F5; --mute: #A0A4AE; --line: #333742;
+    --accent: #9DB4FF; --accent2: #FFB07A; --done: #252B42; --onAccent: #111216; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111216; --tile: #1B1D23; --ink: #F2F3F5; --mute: #A0A4AE; --line: #333742;
+  --accent: #9DB4FF; --accent2: #FFB07A; --done: #252B42; --onAccent: #111216; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.45; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { height: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; }
+.view { flex: 1; min-height: 0; overflow-y: auto; padding: 26px max(22px, env(safe-area-inset-left, 0px)) 24px max(22px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 14px; }
+
+h1, h2 { font-family: var(--serif); font-weight: 400; margin: 0; text-wrap: balance; }
+.date { font-size: 13px; color: var(--mute); padding-bottom: 10px; border-bottom: 1px solid var(--ink); display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.badge { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); border: 1px solid var(--line); border-radius: 10px; padding: 2px 8px; white-space: nowrap; }
+.greet { font-size: 38px; line-height: 1.1; }
+.greet em, .title em { color: var(--accent); }
+.title { font-size: 40px; line-height: 1.1; padding-bottom: 8px; border-bottom: 1px solid var(--ink); }
+.lede { font: 400 22px/1.35 var(--serif); margin: 0; }
+.mute { color: var(--mute); }
+.small { font-size: 13px; }
+.label { font: italic 400 22px var(--serif); }
+
+/* dial */
+.dial { position: relative; align-self: center; width: 272px; height: 272px; }
+.dial svg { display: block; }
+.dial-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.dial-time { font: 400 56px/1 var(--serif); font-variant-numeric: tabular-nums; }
+.dial-sub { font: italic 400 19px var(--serif); color: var(--mute); }
+
+/* assistant input (switched off until stage 5) */
+.ask { margin-top: auto; display: flex; justify-content: space-between; align-items: center; min-height: 54px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--tile); padding: 0 18px; color: var(--mute); }
+.ask-note { font-size: 12px; color: var(--mute); text-align: center; margin-top: -6px; }
+
+/* calendar */
+.cal-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--ink); padding-bottom: 4px; }
+.cal-head h1 { font-size: 36px; }
+.icon-btn { width: 44px; height: 44px; border: 0; background: transparent; font-size: 24px; border-radius: 22px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; }
+.seg button { min-height: 38px; border: 0; border-radius: 9px; background: transparent; font-size: 13px; font-weight: 600; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button:disabled { color: var(--mute); opacity: .7; cursor: default; }
+.dow, .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.dow { text-align: center; font-size: 11px; color: var(--mute); }
+.grid { row-gap: 4px; }
+.day { height: 44px; border: 0; border-radius: 22px; background: transparent; font: 400 19px var(--serif); font-variant-numeric: tabular-nums; }
+.day[aria-current="date"] { background: var(--done); }
+.day[aria-pressed="true"] { background: var(--accent); color: var(--onAccent); }
+.empty { border-top: 1px solid var(--line); padding-top: 12px; color: var(--mute); }
+
+/* checklist */
+.ring-card { display: flex; justify-content: space-between; align-items: center; background: var(--ink); color: var(--bg); border-radius: 22px; padding: 16px 20px; }
+.ring-card .big { font: 400 36px/1.1 var(--serif); }
+.panel { border: 1px dashed var(--line); border-radius: 18px; padding: 18px; color: var(--mute); }
+.panel strong { color: var(--ink); font-weight: 600; }
+
+/* settings */
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 13px; color: var(--mute); }
+.field input { min-height: 48px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--tile); padding: 0 14px; }
+.swatches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.swatch { min-height: 64px; border-radius: 14px; border: 1px solid var(--line); display: flex; align-items: center; gap: 10px; padding: 0 14px; font-size: 14px; font-weight: 600; text-align: left; }
+.swatch[aria-pressed="true"] { border: 3px solid var(--accent); padding: 0 12px; }
+.dot { width: 22px; height: 22px; border-radius: 11px; flex: none; }
+.rows { display: flex; flex-direction: column; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.row .tag { font-size: 12px; color: var(--mute); white-space: nowrap; }
+.btn { min-height: 48px; border: 1.5px solid var(--ink); border-radius: 12px; background: transparent; font-weight: 600; padding: 0 16px; }
+.btn.danger { border-color: var(--accent2); color: var(--accent2); }
+.btn.solid { background: var(--accent2); color: var(--bg); }
+.btns { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* tabs */
+.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); padding: 0 max(12px, env(safe-area-inset-left, 0px)) 8px max(12px, env(safe-area-inset-right, 0px)); background: var(--bg); }
+.tabs button { min-height: 54px; border: 0; border-top: 2px solid transparent; background: transparent; font-size: 13px; color: var(--mute); }
+.tabs button[aria-current="page"] { color: var(--ink); font-weight: 600; border-top-color: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .view > * { animation: rise .25s ease-out both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+}
+</style>
+<div id="app" class="app"></div>
+<script>/* PlanA themes. Each palette has a light and a dark set of colours.
+   To add a theme, add one entry to PALETTES. Nothing else needs to change. */
+(function (root) {
+  var TOKENS = ['bg', 'tile', 'ink', 'mute', 'line', 'accent', 'accent2', 'done', 'onAccent'];
+
+  var PALETTES = [
+    {
+      id: 'cobalt', name: 'Paper and cobalt',
+      light: { bg: '#FAFAF8', tile: '#FFFFFF', ink: '#16171A', mute: '#5F6368', line: '#DADAD6', accent: '#2747D6', accent2: '#B4561C', done: '#E7EAF8', onAccent: '#FFFFFF' },
+      dark:  { bg: '#111216', tile: '#1B1D23', ink: '#F2F3F5', mute: '#A0A4AE', line: '#333742', accent: '#9DB4FF', accent2: '#FFB07A', done: '#252B42', onAccent: '#111216' }
+    },
+    {
+      id: 'sage', name: 'Sage and forest',
+      light: { bg: '#F0F4EB', tile: '#FFFFFF', ink: '#1C3328', mute: '#4E6256', line: '#CFD9C8', accent: '#2F6B4F', accent2: '#9A4E12', done: '#D9E7CF', onAccent: '#FFFFFF' },
+      dark:  { bg: '#101712', tile: '#18211A', ink: '#E8F0E6', mute: '#9FB3A5', line: '#2C3A30', accent: '#8CCFA6', accent2: '#F0A86A', done: '#1F3326', onAccent: '#0F1A13' }
+    },
+    {
+      id: 'plum', name: 'Stone and plum',
+      light: { bg: '#F6F3F8', tile: '#FFFFFF', ink: '#241C2E', mute: '#665D70', line: '#DDD5E4', accent: '#6B3FA0', accent2: '#B8405C', done: '#EADFF5', onAccent: '#FFFFFF' },
+      dark:  { bg: '#15111A', tile: '#1E1824', ink: '#F1ECF6', mute: '#A89FB3', line: '#352C40', accent: '#C7A6F0', accent2: '#FF9DB1', done: '#2C2238', onAccent: '#15111A' }
+    },
+    {
+      id: 'warm', name: 'Cream and clay',
+      light: { bg: '#F7F1E6', tile: '#FFFDF8', ink: '#2E2418', mute: '#6B5D4B', line: '#E0D5C1', accent: '#9A4A1C', accent2: '#2F6B4F', done: '#F0E2CC', onAccent: '#FFFFFF' },
+      dark:  { bg: '#17130E', tile: '#211B14', ink: '#F3EBDD', mute: '#B3A692', line: '#3A3126', accent: '#E8A36A', accent2: '#9CC5A1', done: '#33281A', onAccent: '#17130E' }
+    }
+  ];
+
+  function byId(id) {
+    for (var i = 0; i < PALETTES.length; i++) if (PALETTES[i].id === id) return PALETTES[i];
+    return null;
+  }
+
+  function channel(v) { v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  function luminance(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
+  }
+  /* WCAG contrast ratio between two #rrggbb colours */
+  function contrast(a, b) {
+    var x = luminance(a), y = luminance(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+
+  /* Work out which colours to show.
+     mode: 'auto' | 'light' | 'dark'. In auto we follow the page's own theme if it has one,
+     otherwise the phone's light or dark setting. */
+  function resolve(settings, prefersDark, hostTheme) {
+    var p = byId(settings.palette) || PALETTES[0];
+    var scheme;
+    if (settings.mode === 'light' || settings.mode === 'dark') scheme = settings.mode;
+    else if (hostTheme === 'light' || hostTheme === 'dark') scheme = hostTheme;
+    else scheme = prefersDark ? 'dark' : 'light';
+    return { palette: p.id, scheme: scheme, tokens: p[scheme] };
+  }
+
+  var api = { TOKENS: TOKENS, PALETTES: PALETTES, byId: byId, contrast: contrast, resolve: resolve };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PlanaThemes = api;
+})(typeof self !== 'undefined' ? self : this);
+
+/* PlanA settings storage. Saves to the phone's browser storage and never crashes if
+   storage is blocked or holds something unexpected. */
+(function (root) {
+  var KEY = 'plana.settings.v1';
+  var MODES = ['auto', 'light', 'dark'];
+
+  function defaults() { return { v: 1, name: '', mode: 'auto', palette: 'cobalt' }; }
+
+  /* Turn anything we read back into a safe settings object. */
+  function clean(raw, validPalettes) {
+    var d = defaults();
+    if (!raw || typeof raw !== 'object') return d;
+    return {
+      v: 1,
+      name: typeof raw.name === 'string' ? raw.name.trim().slice(0, 40) : d.name,
+      mode: MODES.indexOf(raw.mode) >= 0 ? raw.mode : d.mode,
+      palette: validPalettes.indexOf(raw.palette) >= 0 ? raw.palette : d.palette
+    };
+  }
+
+  function load(storage, validPalettes) {
+    try {
+      var text = storage && storage.getItem(KEY);
+      return clean(text ? JSON.parse(text) : null, validPalettes);
+    } catch (e) { return clean(null, validPalettes); }
+  }
+
+  function save(storage, settings) {
+    try { storage.setItem(KEY, JSON.stringify(settings)); return true; } catch (e) { return false; }
+  }
+
+  function clear(storage) {
+    try { storage.removeItem(KEY); return true; } catch (e) { return false; }
+  }
+
+  var api = { KEY: KEY, MODES: MODES, defaults: defaults, clean: clean, load: load, save: save, clear: clear };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PlanaStore = api;
+})(typeof self !== 'undefined' ? self : this);
+
+/* PlanA everyday rules: greetings, calendar dates, the 24-hour dial. */
+(function (root) {
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  /* morning 05-11, afternoon 12-16, evening 17-21, night 22-04 */
+  function period(hour) {
+    if (hour >= 5 && hour < 12) return 'morning';
+    if (hour >= 12 && hour < 17) return 'afternoon';
+    if (hour >= 17 && hour < 22) return 'evening';
+    return 'night';
+  }
+
+  /* Returns the pieces of the greeting so the name can be styled. */
+  function greeting(name, hour) {
+    var p = period(hour), n = (name || '').trim();
+    if (p === 'night') return n ? { before: 'Still up, ', name: n, after: '?' } : { before: 'Still up?', name: '', after: '' };
+    var word = { morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening' }[p];
+    return n ? { before: word + ', ', name: n, after: '.' } : { before: word + '.', name: '', after: '' };
+  }
+
+  function ordinal(n) {
+    var r = n % 100;
+    if (r >= 11 && r <= 13) return n + 'th';
+    return n + (({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th');
+  }
+
+  /* Weeks start on Monday. Cells are Date objects, or null for padding. */
+  function monthGrid(year, month) {
+    var first = (new Date(year, month, 1).getDay() + 6) % 7;
+    var length = new Date(year, month + 1, 0).getDate();
+    var cells = [];
+    for (var i = 0; i < Math.ceil((first + length) / 7) * 7; i++) {
+      var n = i - first + 1;
+      cells.push(n >= 1 && n <= length ? new Date(year, month, n) : null);
+    }
+    return cells;
+  }
+
+  function sameDay(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+
+  function dayLabel(d) { return DAYS[d.getDay()] + ' the ' + ordinal(d.getDate()); }
+  function longDate(d) { return DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()]; }
+
+  /* A ring of small ticks. The dial has 96 ticks, one per quarter hour, with midnight at the top. */
+  function tickPath(from, to, r1, r2) {
+    var d = '';
+    for (var i = from; i < to; i++) {
+      var a = i / 96 * 2 * Math.PI, x = Math.sin(a), y = -Math.cos(a);
+      d += 'M' + (136 + r1 * x).toFixed(1) + ' ' + (136 + r1 * y).toFixed(1) +
+           'L' + (136 + r2 * x).toFixed(1) + ' ' + (136 + r2 * y).toFixed(1);
+    }
+    return d;
+  }
+
+  /* Position of the current time on the dial, in quarter hours. */
+  function dialPosition(date) { return (date.getHours() * 60 + date.getMinutes()) / 15; }
+
+  var api = { DAYS: DAYS, MONTHS: MONTHS, period: period, greeting: greeting, ordinal: ordinal, monthGrid: monthGrid,
+              sameDay: sameDay, dayLabel: dayLabel, longDate: longDate, tickPath: tickPath, dialPosition: dialPosition };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PlanaLogic = api;
+})(typeof self !== 'undefined' ? self : this);
+
+/* PlanA app shell (stage 1): four tabs, themes, saved settings.
+   The calendar shows real dates. Events, checklist and assistant arrive in later stages. */
+(function () {
+  var T = PlanaThemes, S = PlanaStore, L = PlanaLogic;
+  var VERSION = 'Stage 1 preview';
+  var paletteIds = T.PALETTES.map(function (p) { return p.id; });
+  var root = document.documentElement;
+
+  function getStorage() { try { return window.localStorage; } catch (e) { return null; } }
+  var storage = getStorage();
+  var settings = S.load(storage, paletteIds);
+
+  var now = new Date();
+  var ui = {
+    tab: 'assistant',                       /* the assistant is always the first screen */
+    month: { y: now.getFullYear(), m: now.getMonth() },
+    selected: new Date(now.getFullYear(), now.getMonth(), now.getDate()),
+    confirmReset: false, copied: ''
+  };
+
+  var TABS = [['assistant', 'Assistant'], ['calendar', 'Calendar'], ['checklist', 'Checklist'], ['settings', 'Settings']];
+  var app = document.getElementById('app');
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function save() { if (storage) S.save(storage, settings); }
+
+  /* ---------- theme ---------- */
+  function applyTheme() {
+    var dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+    var r = T.resolve(settings, dark, root.getAttribute('data-theme'));
+    T.TOKENS.forEach(function (k) { root.style.setProperty('--' + k, r.tokens[k]); });
+    root.style.colorScheme = r.scheme;
+    return r;
+  }
+
+  /* ---------- screens ---------- */
+  function viewAssistant() {
+    var d = new Date(), g = L.greeting(settings.name, d.getHours());
+    var name = g.name ? '<em>' + esc(g.name) + '</em>' : '';
+    var pos = L.dialPosition(d);
+    var hint = settings.name ? '' : '<p class="small mute">Add your name in Settings so I can use it.</p>';
+    return '' +
+      '<div class="date"><span>' + esc(L.longDate(d)) + '</span><span class="badge">' + VERSION + '</span></div>' +
+      '<h1 class="greet">' + esc(g.before) + name + esc(g.after) + '</h1>' +
+      '<div class="dial"><svg width="272" height="272" viewBox="0 0 272 272" fill="none" role="img" aria-label="24 hour dial. The marker shows the time now.">' +
+        '<path d="' + L.tickPath(0, 96, 108, 122) + '" stroke="var(--line)" stroke-width="2"/>' +
+        '<path d="' + L.tickPath(pos - 0.25, pos + 0.25, 94, 136) + '" stroke="var(--accent)" stroke-width="2.5"/>' +
+        '<g fill="var(--mute)" font-size="11" text-anchor="middle"><text x="136" y="50">00</text><text x="224" y="140">06</text><text x="136" y="230">12</text><text x="48" y="140">18</text></g>' +
+      '</svg><div class="dial-center"><div class="dial-time" id="clock">' + clock(d) + '</div><div class="dial-sub">nothing planned yet</div></div></div>' +
+      '<p class="lede">Your day will appear on this dial once you add plans.</p>' + hint +
+      '<div class="ask" aria-disabled="true"><span>Write to your assistant…</span><span aria-hidden="true">↑</span></div>' +
+      '<div class="ask-note">The assistant arrives in a later stage.</div>';
+  }
+
+  function clock(d) { return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  function viewCalendar() {
+    var y = ui.month.y, m = ui.month.m, today = new Date();
+    var cells = L.monthGrid(y, m).map(function (d) {
+      if (!d) return '<span></span>';
+      var cur = L.sameDay(d, today) ? ' aria-current="date"' : '';
+      return '<button class="day" data-action="pick" data-t="' + d.getTime() + '" aria-pressed="' + L.sameDay(d, ui.selected) + '"' + cur +
+        ' aria-label="' + esc(L.dayLabel(d) + ' ' + L.MONTHS[d.getMonth()]) + '">' + d.getDate() + '</button>';
+    }).join('');
+    var title = L.MONTHS[m] + (y === today.getFullYear() ? '' : ' ' + y);
+    return '' +
+      '<div class="cal-head"><h1>' + esc(title) + '</h1><div>' +
+        '<button class="icon-btn" data-action="month" data-d="-1" aria-label="Previous month">‹</button>' +
+        '<button class="icon-btn" data-action="month" data-d="1" aria-label="Next month">›</button></div></div>' +
+      '<div class="seg" role="group" aria-label="Calendar view">' +
+        '<button disabled title="Coming soon">Day</button><button disabled title="Coming soon">Week</button>' +
+        '<button aria-pressed="true">Month</button><button disabled title="Coming soon">Year</button></div>' +
+      '<div class="dow"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>' +
+      '<div class="grid">' + cells + '</div>' +
+      '<h2 class="label">' + esc(L.dayLabel(ui.selected)) + '</h2>' +
+      '<div class="empty">Nothing planned. Adding events comes in a later stage.</div>';
+  }
+
+  function viewChecklist() {
+    return '' +
+      '<h1 class="title">Daily checklist</h1>' +
+      '<div class="ring-card"><div><div class="big">0 of 0</div><div class="small">tasks today</div></div>' +
+        '<svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke-width="7" aria-hidden="true"><circle cx="32" cy="32" r="26" stroke="var(--mute)"/></svg></div>' +
+      '<div class="panel"><strong>Your tasks will live here.</strong><br>Adding tasks, ticking them off and the daily reset are the next thing we build.</div>';
+  }
+
+  function viewSettings() {
+    var r = applyTheme();
+    var modes = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(function (x) {
+      return '<button data-action="mode" data-v="' + x[0] + '" aria-pressed="' + (settings.mode === x[0]) + '">' + x[1] + '</button>';
+    }).join('');
+    var sw = T.PALETTES.map(function (p) {
+      var c = p[r.scheme];
+      return '<button class="swatch" data-action="palette" data-v="' + p.id + '" aria-pressed="' + (settings.palette === p.id) + '" style="background:' + c.bg + ';color:' + c.ink + '">' +
+        '<span class="dot" style="background:' + c.accent + '"></span>' + esc(p.name) + '</button>';
+    }).join('');
+    var later = ['Home widgets', 'Fonts, background and app icon', 'What your assistant remembers', 'Notifications and calendar', 'Account, privacy and cloud sharing'].map(function (t) {
+      return '<div class="row"><span class="mute">' + t + '</span><span class="tag">Later</span></div>';
+    }).join('');
+    var reset = ui.confirmReset
+      ? '<button class="btn solid" data-action="reset-yes">Yes, reset</button><button class="btn" data-action="reset-no">Keep my settings</button>'
+      : '<button class="btn danger" data-action="reset">Reset settings</button>';
+    return '' +
+      '<h1 class="title">Settings</h1>' +
+      '<div class="field"><label for="name">Your name</label><input id="name" type="text" maxlength="40" autocomplete="given-name" value="' + esc(settings.name) + '" placeholder="Used in your greeting"></div>' +
+      '<h2 class="label">Appearance</h2>' +
+      '<div class="seg" role="group" aria-label="Light or dark">' + modes + '</div>' +
+      '<div class="swatches">' + sw + '</div>' +
+      '<h2 class="label">Your data</h2>' +
+      '<p class="small mute" style="margin:0">Everything is saved on this device only. Nothing is sent anywhere.</p>' +
+      '<div class="btns"><button class="btn" data-action="copy">' + (ui.copied || 'Copy my settings') + '</button>' + reset + '</div>' +
+      '<h2 class="label">Coming later</h2><div class="rows">' + later + '</div>' +
+      '<p class="small mute">PlanA · ' + VERSION + '</p>';
+  }
+
+  var VIEWS = { assistant: viewAssistant, calendar: viewCalendar, checklist: viewChecklist, settings: viewSettings };
+
+  function render() {
+    applyTheme();
+    var tabs = TABS.map(function (t) {
+      return '<button data-action="tab" data-v="' + t[0] + '"' + (ui.tab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>';
+    }).join('');
+    app.innerHTML = '<main class="view" id="view">' + VIEWS[ui.tab]() + '</main><nav class="tabs" aria-label="Main">' + tabs + '</nav>';
+  }
+
+  /* ---------- actions ---------- */
+  var actions = {
+    tab: function (v) { ui.tab = v.v; ui.confirmReset = false; ui.copied = ''; render(); },
+    mode: function (v) { settings.mode = v.v; save(); render(); },
+    palette: function (v) { settings.palette = v.v; save(); render(); },
+    month: function (v) {
+      var d = new Date(ui.month.y, ui.month.m + Number(v.d), 1);
+      ui.month = { y: d.getFullYear(), m: d.getMonth() };
+      ui.selected = new Date(d.getFullYear(), d.getMonth(), 1);
+      render();
+    },
+    pick: function (v) { ui.selected = new Date(Number(v.t)); render(); },
+    reset: function () { ui.confirmReset = true; render(); },
+    'reset-no': function () { ui.confirmReset = false; render(); },
+    'reset-yes': function () {
+      if (storage) S.clear(storage);
+      settings = S.defaults(); ui.confirmReset = false; render();
+    },
+    copy: function () {
+      var text = JSON.stringify(settings, null, 2);
+      var done = function (msg) { ui.copied = msg; render(); setTimeout(function () { ui.copied = ''; if (ui.tab === 'settings') render(); }, 2000); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done('Copied'); }, function () { done('Copy not allowed here'); });
+      else done('Copy not allowed here');
+    }
+  };
+
+  app.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-action]');
+    if (el && actions[el.dataset.action]) actions[el.dataset.action](el.dataset);
+  });
+  app.addEventListener('input', function (e) {
+    if (e.target.id === 'name') { settings.name = e.target.value.trim().slice(0, 40); save(); }
+  });
+
+  /* keep the clock moving and follow the phone's light or dark setting */
+  setInterval(function () { var c = document.getElementById('clock'); if (c && ui.tab === 'assistant') c.textContent = clock(new Date()); }, 15000);
+  if (window.matchMedia) {
+    var mq = matchMedia('(prefers-color-scheme: dark)');
+    (mq.addEventListener ? mq.addEventListener.bind(mq, 'change') : mq.addListener.bind(mq))(function () { if (settings.mode === 'auto') render(); });
+  }
+  new MutationObserver(function () { if (settings.mode === 'auto') render(); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+  render();
+})();
+
+/* Offline support. Only runs on a real web address (https), never in this chat preview. */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', function () { try { navigator.serviceWorker.register('./sw.js'); } catch (e) { /* app still works */ } });
+}
+</script>
+</body>
+</html>
